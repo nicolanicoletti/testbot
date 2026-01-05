@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Segretaria AI Gemini</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .chat-container { width: 400px; height: 600px; background: white; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* Header */
+        .header { background: #007bff; color: white; padding: 15px; text-align: center; font-weight: bold; }
+        
+        /* Area Messaggi */
+        .messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        
+        /* Bolle dei messaggi */
+        .message { max-width: 80%; padding: 10px 15px; border-radius: 15px; font-size: 14px; line-height: 1.4; }
+        .user { align-self: flex-end; background-color: #007bff; color: white; border-bottom-right-radius: 2px; }
+        .bot { align-self: flex-start; background-color: #e4e6eb; color: black; border-bottom-left-radius: 2px; }
+        .error { align-self: center; background-color: #ffcccc; color: #cc0000; font-size: 12px; }
+        .loading { align-self: flex-start; color: #888; font-style: italic; font-size: 12px; margin-left: 10px;}
+
+        /* Area Input */
+        .input-area { padding: 15px; border-top: 1px solid #ddd; display: flex; gap: 10px; background: #fff; }
+        input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; outline: none; }
+        button { padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="header">Segretaria Gemini AI</div>
+        <div class="messages" id="messages">
+            <!-- I messaggi appariranno qui -->
+        </div>
+        <div class="input-area">
+            <input type="text" id="userInput" placeholder="Scrivi un messaggio..." onkeypress="handleEnter(event)">
+            <button onclick="sendMessage()" id="sendBtn">Invia</button>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8001";
+        let sessionId = null;
+        const messagesDiv = document.getElementById('messages');
+        const inputField = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+
+        // 1. All'avvio della pagina, otteniamo una Session ID dal server
+        window.onload = async function() {
+            addMessage("bot", "Connessione al server in corso...");
+            try {
+                const response = await fetch(`${API_URL}/start`);
+                if (!response.ok) throw new Error("Errore server");
+                const data = await response.json();
+                sessionId = data.session_id;
+                
+                // Rimuoviamo il messaggio di connessione e mettiamo il saluto
+                messagesDiv.innerHTML = ''; 
+                addMessage("bot", "Ciao! Sono la tua segretaria virtuale. Come posso aiutarti oggi?");
+            } catch (error) {
+                addMessage("error", "Impossibile connettersi al server. Assicurati che 'server.py' sia in esecuzione.");
+                inputField.disabled = true;
+                sendBtn.disabled = true;
+            }
+        };
+
+        // Gestione invio con tasto Enter
+        function handleEnter(e) {
+            if (e.key === 'Enter') sendMessage();
+        }
+
+        // 2. Funzione per inviare messaggi
+        async function sendMessage() {
+            const text = inputField.value.trim();
+            if (!text || !sessionId) return;
+
+            // Mostra messaggio utente
+            addMessage("user", text);
+            inputField.value = '';
+            inputField.disabled = true; // Blocca input mentre attende
+            
+            // Indicatore caricamento
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'loading';
+            loadingDiv.textContent = 'Sta scrivendo...';
+            messagesDiv.appendChild(loadingDiv);
+
+            try {
+                const response = await fetch(`${API_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        session_id: sessionId, 
+                        message: text 
+                    })
+                });
+
+                const data = await response.json();
+                
+                // Rimuovi loading
+                messagesDiv.removeChild(loadingDiv);
+
+                if (data.error) {
+                    addMessage("error", "Errore AI: " + data.error);
+                } else {
+                    addMessage("bot", data.response);
+                }
+
+            } catch (error) {
+                messagesDiv.removeChild(loadingDiv);
+                addMessage("error", "Errore di comunicazione col server.");
+            } finally {
+                inputField.disabled = false;
+                inputField.focus();
+            }
+        }
+
+        // Funzione helper per aggiungere bolle alla chat
+        function addMessage(sender, text) {
+            const div = document.createElement('div');
+            div.className = `message ${sender}`;
+            div.textContent = text;
+            messagesDiv.appendChild(div);
+            // Scroll automatico in basso
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+    </script>
+</body>
+</html>
